@@ -244,7 +244,6 @@ authMiddleware.User = {
          
            if (msgSent != undefined && msgSent != null && msgSent[0].OperationCode ==0&&msgSent[0].Status =="Success" ) {
              //otp log
-             console.log("hiiiiiii")
              userFound1.type = 'success';
              userFound1.requestId = msgSent[0].MessageId
              userFound1.msgType = "otp";
@@ -439,6 +438,7 @@ authMiddleware.User = {
       throw Error.SomethingWentWrong("Unable to Login");
     }
   },
+
   //Update Phone number
   
   updatePhoneSendOTP: async ({ body }) => {

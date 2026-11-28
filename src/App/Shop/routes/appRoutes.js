@@ -144,3 +144,4 @@ appRouter.post("/applyOfferCoupon", (req, res, next) => {
 appRouter.get("/offerCouponHistory", appAuthenticate, appController.App.offerCouponHistory);
 
 export { appRouter };
+

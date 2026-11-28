@@ -191,6 +191,7 @@ export const verifyOTP = async (req, res) => {
 };
 
 
+
 export const updatePhoneSendOTP = async (req, res) => {
   authMiddleware.User.updatePhoneSendOTP(req)
     .then((data) => {

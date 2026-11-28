@@ -1018,14 +1018,13 @@ offerCouponHistory.init(
       defaultValue: 0,
     },
     totalPay: {
-      type: DataTypes.FLOAT,
+      type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0,
     },
     paymentMethod: {
-      type: DataTypes.FLOAT,
+      type: DataTypes.STRING,
       allowNull: false,
-      defaultValue: 0,
     },
     status: {
       type: DataTypes.ENUM("applied", "cancelled"),
