@@ -2398,13 +2398,40 @@ let data = {
         }
     },
 
-    fetchUpi: async ({ token, query }) => {
-        const profileId = token || query?.profileId;
+    fetchUpi: async ({ token, body }) => {
+        const profileId =token
         if (!profileId) {
             throw Error.NotValid("Profile", "Profile ID is required");
         }
         const fetchUser = await appDbController.Profile.getProfile(profileId);
         if (fetchUser != null && fetchUser != undefined && Object.keys(fetchUser).length != 0) {
+            return {
+                upi: fetchUser.upi || null
+            };
+        } else {
+            return "Profile not found";
+        }
+    },
+
+    fetchUserUpi: async ({ token, body }) => {
+        const profileId =token
+        if (!profileId) {
+            throw Error.NotValid("Profile", "Profile ID is required");
+        }
+        const fetchUser = await appDbController.Profile.getProfile(profileId);
+        if (fetchUser != null && fetchUser != undefined && Object.keys(fetchUser).length != 0) {
+            const fetchShopUser = await appDbController.Shop.getShopById(body)
+            if (fetchShopUser != null && fetchShopUser != undefined&& Object.keys(fetchShopUser).length != 0) {
+                const fetchUpi = await appDbController.Profile.getProfile(fetchShopUser.profileId);
+                if (fetchUpi != null && fetchUpi != undefined && Object.keys(fetchUpi).length != 0) {
+                return {upi: fetchUpi.upi || null };
+                }
+                else {
+                    return null
+                }
+            } else {
+                return "Shop not found"
+            }
             return {
                 upi: fetchUser.upi || null
             };

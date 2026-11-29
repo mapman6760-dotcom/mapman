@@ -708,6 +708,7 @@ appDbController.Shop = {
   getShopById: async (data) => {
     try {
       const shopId = (typeof data === "object" && data !== null) ? (data.shopId || data.id) : data;
+      console.log("data is ",data)
       return await appDbController.Models.shop.findOne({
         where: {
           id: shopId,
