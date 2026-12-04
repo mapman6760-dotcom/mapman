@@ -781,6 +781,19 @@ adminDbController.Settings = {
     }
   },
 
+  addMultipleBackgroundImages: async (images) => {
+    try {
+      const records = images.map((image) => ({
+        backgroundImage: image,
+        status: "active"
+      }))
+      return await adminDbController.Models.backgroundImage.bulkCreate(records)
+    } catch (error) {
+      console.log(error)
+      return null
+    }
+  },
+
   fetchBackgroundImage: async () => {
     try {
       return await adminDbController.Models.backgroundImage.findAll({

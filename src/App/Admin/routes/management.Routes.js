@@ -55,6 +55,7 @@ managementRouter.get("/fetchBannerCharges", adminAuthenticate, ManagementControl
 managementRouter.post("/deleteBannerCharge", adminAuthenticate, ManagementController.Management.deleteBannerCharge);
 
 managementRouter.post("/addBackgroundImage", adminAuthenticate, Upload.Resizer, ManagementController.Management.addBackgroundImage);
+managementRouter.post("/addMultipleBackgroundImages", adminAuthenticate, Upload.multipleBackgroundResizer, ManagementController.Management.addMultipleBackgroundImages);
 managementRouter.get("/fetchBackgroundImage", adminAuthenticate, ManagementController.Management.fetchBackgroundImage);
 managementRouter.post("/deleteBackgroundImage", adminAuthenticate, ManagementController.Management.deleteBackgroundImage);
 

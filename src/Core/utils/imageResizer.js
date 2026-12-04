@@ -1057,3 +1057,44 @@ export const bannerResizer = async (req, res, next) => {
     });
   }
 };
+
+export const multipleBackgroundResizer = async (req, res, next) => {
+  uploader.array("images", 100)(req, res, async (error) => {
+    if (error) {
+      return res.status(400).json({ error: error?.message || error });
+    }
+
+    if (!req.files || req.files.length === 0) {
+      req.images = [];
+      return next();
+    }
+
+    try {
+      const timestamp = Date.now();
+      const uploadedImages = [];
+      const batchSize = 5;
+
+      // Process in small batches to avoid memory spikes while preserving unique filenames
+      for (let i = 0; i < req.files.length; i += batchSize) {
+        const batch = req.files.slice(i, i + batchSize);
+        const batchResults = await Promise.all(
+          batch.map((file, batchIdx) => {
+            const index = i + batchIdx;
+            const ext = path.extname(file.originalname).toLowerCase() || ".png";
+            const filename = `IMG-${timestamp}-${index}${ext}`;
+            return processAndSaveImage(file.buffer, filename);
+          })
+        );
+        uploadedImages.push(...batchResults);
+      }
+
+      req.images = uploadedImages;
+      next();
+    } catch (err) {
+      return res.status(500).json({
+        error: "Image processing failed",
+        details: err.message,
+      });
+    }
+  });
+};

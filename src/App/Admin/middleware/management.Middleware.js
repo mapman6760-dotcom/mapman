@@ -315,6 +315,22 @@ managementMiddleware.Management = {
     }
   },
 
+  addMultipleBackgroundImages: async ({ images }) => {
+    if (!images || images.length === 0) {
+      throw Error.NotValid("images", "Please upload at least one image")
+    }
+    const created = await adminDbController.Settings.addMultipleBackgroundImages(images)
+    if (created != null && created != undefined && created.length > 0) {
+      return {
+        message: `${created.length} background images created`,
+        count: created.length,
+        images,
+      }
+    } else {
+      throw Error.SomethingWentWrong("Failed to create background images")
+    }
+  },
+
   fetchBackgroundImage: async () => {
     const get = await adminDbController.Settings.fetchBackgroundImage()
     if (get != null && get != undefined && Object.keys(get).length != 0) {
