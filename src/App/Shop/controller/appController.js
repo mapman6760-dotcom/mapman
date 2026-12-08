@@ -832,6 +832,21 @@ appController.App = {
             });
     },
 
+    payShopBannerFee: async (req, res) => {
+        appMiddleware.App.payShopBannerFee(req)
+            .then((data) => {
+                const response = ApplicationResult.forCreated();
+                var statuscode = 0;
+                ApplicationResponse.success(response,null,(response) => (statuscode = response.status));
+                res.json({ status: statuscode, data: data });
+            })
+            .catch((error) => {
+                ApplicationResponse.error(error, null, (response) => {
+                    res.status(response.status).json(response);
+                });
+            });
+    },
+
     manageOffers: async (req, res) => {
         appMiddleware.App.manageOffers(req)
             .then((data) => {
@@ -1180,6 +1195,36 @@ appController.App = {
 
     offerCouponHistory: async (req, res) => {
         appMiddleware.App.offerCouponHistory(req)
+            .then((data) => {
+                const response = ApplicationResult.forCreated();
+                var statuscode = 0;
+                ApplicationResponse.success(response, null, (response) => (statuscode = response.status));
+                res.json({ status: statuscode, data: data });
+            })
+            .catch((error) => {
+                ApplicationResponse.error(error, null, (response) => {
+                    res.status(response.status).json(response);
+                });
+            });
+    },
+
+    shopOfferCouponHistory: async (req, res) => {
+        appMiddleware.App.shopOfferCouponHistory(req)
+            .then((data) => {
+                const response = ApplicationResult.forCreated();
+                var statuscode = 0;
+                ApplicationResponse.success(response, null, (response) => (statuscode = response.status));
+                res.json({ status: statuscode, data: data });
+            })
+            .catch((error) => {
+                ApplicationResponse.error(error, null, (response) => {
+                    res.status(response.status).json(response);
+                });
+            });
+    },
+
+    offerCouponPaymentStatus: async (req, res) => {
+        appMiddleware.App.offerCouponPaymentStatus(req)
             .then((data) => {
                 const response = ApplicationResult.forCreated();
                 var statuscode = 0;

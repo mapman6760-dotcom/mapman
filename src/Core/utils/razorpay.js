@@ -1,4 +1,6 @@
 import axios from "axios";
+import Razorpay from "razorpay";
+import crypto from "crypto";
 
 /**
  * Execute Payout via RazorpayX or simulate in test mode.
@@ -108,5 +110,206 @@ export const executeRazorpayPayout = async ({
 
     // In Live mode, throw the real Razorpay error so money is not deducted on gateway failure
     throw new Error(`Razorpay Live Payout Error: ${errorDetails}`);
+  }
+};
+
+/**
+ * Create a Razorpay Order for collecting payments (e.g. Shop Banner Fee).
+ */
+export const createRazorpayOrder = async ({
+  amount,
+  currency = "INR",
+  receipt,
+  notes = {}
+}) => {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const isLiveKey = Boolean(keyId && keyId.startsWith("rzp_live_"));
+
+  const amountInRupees = Number(amount);
+  const amountInPaise = Math.round(amountInRupees * 100);
+  if (!amountInPaise || amountInPaise <= 0) {
+    throw new Error("Invalid payment amount");
+  }
+
+  const safeReceipt = (receipt ? String(receipt) : `rcpt_${Date.now()}`).slice(0, 40);
+
+  if (!keyId || !keySecret) {
+    return {
+      orderId: `order_test_${Date.now()}`,
+      amount: amountInPaise,
+      amountInRupees,
+      currency,
+      receipt: safeReceipt,
+      keyId: keyId || null,
+      status: "created",
+      isMock: true
+    };
+  }
+
+  const razorpay = new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret
+  });
+
+  try {
+    const order = await razorpay.orders.create({
+      amount: amountInPaise,
+      currency,
+      receipt: safeReceipt,
+      notes
+    });
+
+    return {
+      orderId: order.id,
+      amount: order.amount,
+      amountInRupees,
+      currency: order.currency || currency,
+      receipt: order.receipt || safeReceipt,
+      keyId,
+      status: order.status || "created",
+      isMock: false
+    };
+  } catch (error) {
+    const errorDetails = error?.error?.description || error.response?.data?.error?.description || error.message;
+    if (!isLiveKey) {
+      console.warn("Razorpay order creation test mode fallback:", errorDetails);
+      return {
+        orderId: `order_test_${Date.now()}`,
+        amount: amountInPaise,
+        amountInRupees,
+        currency,
+        receipt: safeReceipt,
+        keyId,
+        status: "created",
+        isMock: true,
+        note: errorDetails
+      };
+    }
+    throw new Error(`Razorpay Order Error: ${errorDetails}`);
+  }
+};
+
+/**
+ * Verify a Razorpay payment using HMAC-SHA256 signature and/or Razorpay Payments API.
+ */
+export const verifyRazorpayPayment = async ({
+  orderId,
+  paymentId,
+  signature,
+  expectedAmount
+}) => {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const isLiveKey = Boolean(keyId && keyId.startsWith("rzp_live_"));
+
+  if (!paymentId) {
+    throw new Error("Razorpay payment ID is required");
+  }
+
+  // Test simulation order fallback when credentials were missing/test mode fell back
+  if (orderId && String(orderId).startsWith("order_test_") && !isLiveKey) {
+    return {
+      verified: true,
+      orderId,
+      paymentId,
+      paymentMethod: "razorpay",
+      status: "captured",
+      isMock: true
+    };
+  }
+
+  if (signature) {
+    if (!orderId) {
+      throw new Error("Razorpay order ID is required for signature verification");
+    }
+    if (!keySecret) {
+      if (!isLiveKey) {
+        return {
+          verified: true,
+          orderId,
+          paymentId,
+          paymentMethod: "razorpay",
+          status: "captured",
+          isMock: true
+        };
+      }
+      throw new Error("Razorpay secret key is not configured");
+    }
+
+    const expectedSignature = crypto
+      .createHmac("sha256", keySecret)
+      .update(`${orderId}|${paymentId}`)
+      .digest("hex");
+
+    const expectedBuf = Buffer.from(expectedSignature, "utf8");
+    const sigBuf = Buffer.from(String(signature).trim(), "utf8");
+    const isValid =
+      expectedBuf.length === sigBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, sigBuf);
+
+    if (!isValid) {
+      throw new Error("Invalid Razorpay payment signature");
+    }
+
+    let fetchedMethod = null;
+    if (keyId && keySecret) {
+      try {
+        const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
+        const payment = await razorpay.payments.fetch(paymentId);
+        fetchedMethod = payment?.method || null;
+      } catch (err) {
+        // Signature already verified cryptographically
+      }
+    }
+
+    return {
+      verified: true,
+      orderId,
+      paymentId,
+      paymentMethod: fetchedMethod ? `razorpay:${fetchedMethod}` : "razorpay",
+      status: "captured",
+      isMock: false
+    };
+  }
+
+  // Verification without signature: verify directly via Razorpay Payments API
+  if (!keyId || !keySecret) {
+    if (!isLiveKey && String(paymentId).startsWith("pay_test_")) {
+      return {
+        verified: true,
+        orderId: orderId || null,
+        paymentId,
+        paymentMethod: "razorpay",
+        status: "captured",
+        isMock: true
+      };
+    }
+    throw new Error("Razorpay signature or API credentials are required to verify payment");
+  }
+
+  try {
+    const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
+    const payment = await razorpay.payments.fetch(paymentId);
+
+    if (payment.status !== "captured" && payment.status !== "authorized") {
+      throw new Error(`Razorpay payment not completed (status: ${payment.status})`);
+    }
+
+    if (expectedAmount && Number(payment.amount) < Math.round(Number(expectedAmount) * 100)) {
+      throw new Error("Paid amount does not match banner charge");
+    }
+
+    return {
+      verified: true,
+      orderId: orderId || payment.order_id || null,
+      paymentId: payment.id,
+      paymentMethod: payment.method ? `razorpay:${payment.method}` : "razorpay",
+      status: payment.status,
+      isMock: false
+    };
+  } catch (error) {
+    const errorDetails = error?.error?.description || error.response?.data?.error?.description || error.message;
+    throw new Error(`Razorpay Payment Verification Error: ${errorDetails}`);
   }
 };

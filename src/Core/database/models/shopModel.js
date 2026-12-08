@@ -1026,6 +1026,11 @@ offerCouponHistory.init(
       type: DataTypes.STRING,
       allowNull: false,
     },
+    paymentStatus: {
+      type: DataTypes.ENUM("pending", "paid","unpaid"),
+      defaultValue: "pending",
+      allowNull: false,
+    },
     status: {
       type: DataTypes.ENUM("applied", "cancelled"),
       defaultValue: "applied",
@@ -1035,4 +1040,81 @@ offerCouponHistory.init(
   { sequelize: connection, freezeTableName: true }
 );
 
-export { shop, profileAuth, category ,profile,video,otpLogs,userLogs,saveVideos,viewedVideos,categoryVideo,notificationPreferences,pushMessaging,reviews,saveShop,reportShop,reportIssue,versionControl,contactUs,shopBanners,myOffers,payoutLogs,offerCouponHistory};
+class bannerPaymentLogs extends Model { }
+
+bannerPaymentLogs.init(
+  {
+    id: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      primaryKey: true,
+      autoIncrement: true,
+      allowNull: false,
+    },
+    profileId: {
+      type: DataTypes.BIGINT,
+      allowNull: false,
+    },
+    shopId: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    bannerId: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    chargeId: {
+      type: DataTypes.BIGINT,
+      allowNull: false,
+    },
+    bannerCharge: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    gst: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    total: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    currency: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      defaultValue: "INR",
+    },
+    paymentMethod: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      defaultValue: "razorpay",
+    },
+    razorpayOrderId: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    razorpayPaymentId: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    razorpaySignature: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    paymentStatus: {
+      type: DataTypes.ENUM("pending", "paid", "failed"),
+      defaultValue: "pending",
+      allowNull: false,
+    },
+    failureReason: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    paidAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+  },
+  { sequelize: connection, freezeTableName: true }
+);
+
+export { shop, profileAuth, category ,profile,video,otpLogs,userLogs,saveVideos,viewedVideos,categoryVideo,notificationPreferences,pushMessaging,reviews,saveShop,reportShop,reportIssue,versionControl,contactUs,shopBanners,myOffers,payoutLogs,offerCouponHistory,bannerPaymentLogs};

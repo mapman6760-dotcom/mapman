@@ -1692,6 +1692,75 @@ appDbController.Banners = {
       return null
     }
   },
+
+  fetchCharge: async (data) => {
+    try {
+      return await appDbController.Models.bannerCharge.findOne({
+        where: {
+          id: data.chargeId,
+          status:"active"
+        },
+        raw:true
+      })
+    } catch (error) {
+      return null
+    }
+  },
+
+  createBannerPaymentLog: async (data) => {
+    try {
+      return await appDbController.Models.bannerPaymentLogs.create({
+        profileId: data.profileId,
+        shopId: data.shopId || null,
+        bannerId: data.bannerId || null,
+        chargeId: data.chargeId,
+        bannerCharge: String(data.bannerCharge),
+        gst: String(data.gst),
+        total: String(data.total),
+        currency: data.currency || "INR",
+        paymentMethod: data.paymentMethod || "razorpay",
+        razorpayOrderId: data.razorpayOrderId || null,
+        razorpayPaymentId: data.razorpayPaymentId || null,
+        razorpaySignature: data.razorpaySignature || null,
+        paymentStatus: data.paymentStatus || "pending",
+        failureReason: data.failureReason || null,
+        paidAt: data.paidAt || null,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  findBannerPaymentByOrderId: async (profileId, razorpayOrderId) => {
+    try {
+      return await appDbController.Models.bannerPaymentLogs.findOne({
+        where: {
+          profileId,
+          razorpayOrderId,
+        },
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  updateBannerPaymentLog: async (id, updateData) => {
+    try {
+      await appDbController.Models.bannerPaymentLogs.update(updateData, {
+        where: { id },
+      });
+      return await appDbController.Models.bannerPaymentLogs.findOne({
+        where: { id },
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  }
 }
 
 appDbController.Notifications = {
@@ -2230,6 +2299,7 @@ appDbController.Notifications = {
       }
     })
   } catch (error) {
+    colsole.log(error)
     return null
   }
   },
@@ -2626,7 +2696,6 @@ return assignees;
           profileId: token,
           [Op.or]: [
             { offerCouponCode: couponCode },
-            { couponCode: couponCode }
           ],
           status: "applied"
         },
@@ -2640,17 +2709,17 @@ return assignees;
 
   logOfferCouponApplied: async (token,data) => {
     try {
-      const code = data.offerCouponCode || data.couponCode;
+      console.log("data ",data)
       return await appDbController.Models.offerCouponHistory.create({
         profileId: token,
         shopId: data.shopId || null,
-        offerId: data.offerId || null,
         offerCouponCode: data.offerCouponCode,
         shopName:data.shopName,
         amount: data.amount,
-        couponDiscount: data.couponDiscount,
+        couponDiscount: data.couponDiscount || data.discount,
         totalPay: data.totalPay,
         paymentMethod: data.paymentMethod,
+        paymentStatus: "pending",
         status: "applied"
       });
     } catch (error) {
@@ -2672,6 +2741,59 @@ return assignees;
     } catch (error) {
       console.log(error);
       return [];
+    }
+  },
+
+  fetchSingleOfferCouponHistory: async (data) => {
+    try {
+      return await appDbController.Models.offerCouponHistory.findOne({
+        where: {
+          id: data.historyId,
+          shopId: data.shopId,
+        },
+        raw: true
+      });
+    } catch (error) {
+      console.log(error);
+      return [];
+    }
+  },
+
+  shopOfferCouponHistory: async (data) => {
+    try {
+      return await appDbController.Models.offerCouponHistory.findAll({
+        where: {
+          shopId:data.shopId
+        },
+        order: [["createdAt", "DESC"]],
+        raw: true
+      });
+    } catch (error) {
+      console.log(error);
+      return [];
+    }
+  },
+
+  offerCouponPaymentStatus: async (data) => {
+    try {
+      const update = await appDbController.Models.offerCouponHistory.update(
+        {
+        paymentStatus:data.paymentStatus
+      },
+        {
+          where: {
+            id: data.historyId,
+            shopId:data.shopId
+          }
+        })
+      if (update[0] != 0) {
+        return "Payment status updated"
+      } else {
+        throw Error.SomethingWentWrong("Failed to update the payment status")
+      }
+    } catch (error) {
+      console.log(error)
+      return null
     }
   }
     

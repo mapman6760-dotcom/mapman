@@ -104,6 +104,7 @@ appRouter.post("/manageBannerImage",Uploaders.Resizer,appAuthenticate,appControl
 appRouter.post("/manageBannerText",appAuthenticate,appController.App.createBannerText)
 appRouter.post("/deleteBanner",appAuthenticate,appController.App.deleteBanner)
 appRouter.get("/fetchShopBanners", appAuthenticate, appController.App.fetchShopBanner)
+appRouter.post("/payShopBannerFee",appAuthenticate,appController.App.payShopBannerFee)
 
 
 //Create banners
@@ -143,6 +144,8 @@ appRouter.post("/applyOfferCoupon", (req, res, next) => {
 }, appController.App.applyOfferCoupon);
 
 appRouter.get("/offerCouponHistory", appAuthenticate, appController.App.offerCouponHistory);
+appRouter.post("/shopOfferCouponHistory", appAuthenticate, appController.App.shopOfferCouponHistory);
+appRouter.post("/offerCouponPaymentStatus", appAuthenticate, appController.App.offerCouponPaymentStatus);
 
 export { appRouter };
 

@@ -324,7 +324,6 @@ managementMiddleware.Management = {
       return {
         message: `${created.length} background images created`,
         count: created.length,
-        images,
       }
     } else {
       throw Error.SomethingWentWrong("Failed to create background images")

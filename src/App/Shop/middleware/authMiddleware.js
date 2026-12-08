@@ -223,7 +223,6 @@ authMiddleware.User = {
            //send OTP to activate account
            body.customerId = userFound1.id;
            userFound1.phone.phoneNumber;
-           console.log("           userFound1.phone.phoneNumber",userFound1.phone.phoneNumber)
       //  userFound1.code = Math.floor(Math.random() * (9999 - 100000 + 1)) + 1000;
       if (userFound1.phone=="919025821501") {
               userFound1.code = 987654;
@@ -270,7 +269,6 @@ authMiddleware.User = {
            //send OTP to activate account
            body.customerId = userFound1.id;
            userFound1.phone.phoneNumber;
-                      console.log("           userFound1.phone.phoneNumber",           userFound1.phone)
 
       //  userFound1.code = Math.floor(Math.random() * (9999 - 1000 + 1)) + 1000;
       if (userFound1.phone=="919025821501") {
@@ -319,11 +317,9 @@ authMiddleware.User = {
              throw Error.SomethingWentWrong(msgSent[0].Remarks)
            }
     } else if (userFound.status === "active") {
-      console.log("active")
       //send OTP to activate account
       body.customerId = userFound.id;
       userFound.phone.phoneNumber;
-                 console.log("           userFound1.phone.phoneNumber",           userFound.phone)
 
       // userFound.code = Math.floor(Math.random() * (9999 - 1000 + 1)) + 1000;
       if (userFound.phone=="919025821501") {
@@ -384,8 +380,6 @@ authMiddleware.User = {
       var expiryTime = Number(userFound.otpExpiry);
       var initiatedTime = expiryTime - expiryMinutes;
       var expired = currentTime - initiatedTime;
-      console.log("expired ",expired)
-      console.log("expiredMinutes ",expiryMinutes)
       if (expired <= expiryMinutes) {
      //expired should be lessthan or equal to 30,000
       
@@ -676,7 +670,6 @@ authMiddleware.User = {
           throw Error.SomethingWentWrong("Incorrect OTP");
         }      
       } else {
-        console.log("expired <= expiryMinutes ",expired <= expiryMinutes)
         throw Error.SomethingWentWrong("Code Expired");
       }
     }

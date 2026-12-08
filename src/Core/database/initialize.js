@@ -95,4 +95,35 @@ export const dbSync = async () => {
   } catch (err) {
     // Column already exists
   }
+
+  // Ensure bannerPaymentLogs table exists
+  try {
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS bannerPaymentLogs (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        profileId BIGINT NOT NULL,
+        shopId BIGINT NULL,
+        bannerId BIGINT NULL,
+        chargeId BIGINT NOT NULL,
+        bannerCharge VARCHAR(255) NOT NULL,
+        gst VARCHAR(255) NOT NULL,
+        total VARCHAR(255) NOT NULL,
+        currency VARCHAR(50) NOT NULL DEFAULT 'INR',
+        paymentMethod VARCHAR(50) NOT NULL DEFAULT 'razorpay',
+        razorpayOrderId VARCHAR(255) NULL,
+        razorpayPaymentId VARCHAR(255) NULL,
+        razorpaySignature VARCHAR(255) NULL,
+        paymentStatus ENUM('pending', 'paid', 'failed') NOT NULL DEFAULT 'pending',
+        failureReason TEXT NULL,
+        paidAt DATETIME NULL,
+        createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        INDEX idx_banner_payment_profile (profileId),
+        INDEX idx_banner_payment_order (razorpayOrderId)
+      );
+    `);
+  } catch (err) {
+    // Table already exists or table is not ready
+  }
 };
