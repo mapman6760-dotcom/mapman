@@ -1067,6 +1067,10 @@ bannerPaymentLogs.init(
       allowNull: false,
       defaultValue: 1,
     },
+    bannerSchedule: {
+      type: DataTypes.TEXT("long"),
+      allowNull: true,
+    },
     bannerCharge: {
       type: DataTypes.INTEGER,
       allowNull: false,
@@ -1122,8 +1126,146 @@ bannerPaymentLogs.init(
       type: DataTypes.DATE,
       allowNull: true,
     },
+    invoiceNo: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    invoiceUrl: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
   },
   { sequelize: connection, freezeTableName: true }
 );
 
-export { shop, profileAuth, category ,profile,video,otpLogs,userLogs,saveVideos,viewedVideos,categoryVideo,notificationPreferences,pushMessaging,reviews,saveShop,reportShop,reportIssue,versionControl,contactUs,shopBanners,myOffers,payoutLogs,offerCouponHistory,bannerPaymentLogs};
+class bannerInvoices extends Model { }
+
+bannerInvoices.init(
+  {
+    id: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      primaryKey: true,
+      autoIncrement: true,
+      allowNull: false,
+    },
+    profileId: {
+      type: DataTypes.BIGINT,
+      allowNull: false,
+    },
+    shopId: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    paymentLogId: {
+      type: DataTypes.BIGINT.UNSIGNED,
+      allowNull: false,
+    },
+    orderId: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    razorpayOrderId: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    razorpayPaymentId: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    invoiceNo: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+    invoiceDate: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    financialYear: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    customerName: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    businessName: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    customerAddress: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    customerMobile: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    customerEmail: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    days: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+    startDate: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    endDate: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    taxableAmount: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    gstPercent: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    cgst: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    sgst: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    totalGst: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    grandTotal: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    amountInWords: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    paymentMethod: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    invoiceUrl: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
+    status: {
+      type: DataTypes.ENUM("generated", "failed"),
+      defaultValue: "generated",
+      allowNull: false,
+    },
+  },
+  { sequelize: connection, freezeTableName: true }
+);
+
+export { shop, profileAuth, category ,profile,video,otpLogs,userLogs,saveVideos,viewedVideos,categoryVideo,notificationPreferences,pushMessaging,reviews,saveShop,reportShop,reportIssue,versionControl,contactUs,shopBanners,myOffers,payoutLogs,offerCouponHistory,bannerPaymentLogs,bannerInvoices};

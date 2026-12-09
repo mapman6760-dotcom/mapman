@@ -11,6 +11,7 @@ import capitalize from "lodash/capitalize.js";
 import { FirebaseService } from "../../../Core/utils/notifier.js";
 import { category } from "../../../Core/database/models/shopModel.js";
 import { executeRazorpayPayout } from "../../../Core/utils/razorpay.js";
+import { generateAndUploadBannerInvoice } from "../../../Core/utils/invoiceGenerator.js";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 const excelToJson = require('convert-excel-to-json');
@@ -1640,6 +1641,20 @@ let data = {
         }
     },
       
+    fetchBannerCharge: async ({ token }) => {
+        const fetchUser = await appDbController.Profile.getProfile(token);
+        if (fetchUser != null && fetchUser != undefined && Object.keys(fetchUser).length != 0) {   
+            const getBannerFee = await appDbController.Banners.fetchBannerCharge()
+            if (getBannerFee != null && getBannerFee != undefined && Object.keys(getBannerFee).length != 0) {
+                return getBannerFee
+            } else {
+                return null
+            }
+        } else {
+            return "Profile not found";
+        }
+    },
+
     getVersion: async ({ body }) => {
         const getVersion = await appDbController.Banners.getVersion(body)
         if (getVersion != null && getVersion != undefined && Object.keys(getVersion).length != 0) {
@@ -1903,7 +1918,7 @@ let data = {
                 razorpayOrderId: existingLog.razorpayOrderId,
                 razorpayPaymentId: existingLog.razorpayPaymentId,
                 paymentStatus: "paid",
-                history: existingLog,
+                // history: existingLog,
             };
         }
 
@@ -1942,7 +1957,90 @@ let data = {
             razorpayOrderId: updatedLog.razorpayOrderId,
             razorpayPaymentId: updatedLog.razorpayPaymentId,
             paymentStatus: "paid",
-            history: updatedLog,
+            // history: updatedLog,
+        };
+    },
+
+    generateBannerInvoice: async ({ token, body }) => {
+        const fetchUser = await appDbController.Profile.getProfile(token);
+        if (!fetchUser || Object.keys(fetchUser).length === 0) {
+            return "Profile not found";
+        }
+
+        const hasIdentifier = Boolean(
+            body.paymentLogId ||
+            body.bannerPaymentLogId ||
+            body.bannerPaymentLog ||
+            body.orderId ||
+            body.razorpayOrderId ||
+            body.razorpay_order_id ||
+            body.razorpayId
+        );
+        if (!hasIdentifier) {
+            throw Error.NotValid("Order", "orderId, razorpayOrderId, or paymentLogId is required");
+        }
+
+        const paymentLog = await appDbController.Banners.findBannerPaymentForInvoice(token, body);
+        if (!paymentLog) {
+            return "Order not found";
+        }
+
+        if (paymentLog.paymentStatus !== "paid") {
+            throw Error.NotValid("Payment", "Payment is not completed yet");
+        }
+
+        const existingInvoice = await appDbController.Banners.findBannerInvoiceByPaymentLogId(paymentLog.id);
+        if (existingInvoice && existingInvoice.invoiceUrl) {
+            return {
+                message: "Invoice already generated",
+                // invoiceNo: existingInvoice.invoiceNo,
+                invoiceUrl: existingInvoice.invoiceUrl,
+                // invoice: existingInvoice,
+            };
+        }
+
+        const invoiceSeq = existingInvoice
+            ? existingInvoice.id
+            : await appDbController.Banners.getNextBannerInvoiceSequence();
+        const shop = await appDbController.Banners.getShopForInvoice(token, paymentLog.shopId);
+
+        const { invoiceNo, invoiceUrl, invoiceRecordData } = await generateAndUploadBannerInvoice({
+            log: existingInvoice ? { ...paymentLog, invoiceNo: existingInvoice.invoiceNo } : paymentLog,
+            profile: fetchUser,
+            shop,
+            invoiceSeq,
+        });
+
+        const payload = {
+            ...(invoiceRecordData || {
+                profileId: paymentLog.profileId,
+                shopId: paymentLog.shopId || null,
+                paymentLogId: paymentLog.id,
+                orderId: paymentLog.orderId || null,
+                razorpayOrderId: paymentLog.razorpayOrderId || null,
+                razorpayPaymentId: paymentLog.razorpayPaymentId || null,
+                invoiceNo: invoiceNo || `AST/INV/${paymentLog.id}`,
+            }),
+            invoiceUrl: invoiceUrl || null,
+            status: invoiceUrl ? "generated" : "failed",
+        };
+
+        const savedInvoice = existingInvoice
+            ? await appDbController.Banners.updateBannerInvoice(existingInvoice.id, payload)
+            : await appDbController.Banners.createBannerInvoice(payload);
+
+        if (invoiceUrl) {
+            await appDbController.Banners.updateBannerPaymentLog(paymentLog.id, {
+                invoiceNo: payload.invoiceNo,
+                invoiceUrl,
+            });
+        }
+
+        return {
+            message: invoiceUrl ? "Invoice generated successfully" : "Failed to upload invoice PDF",
+            // invoiceNo: savedInvoice ? savedInvoice.invoiceNo : payload.invoiceNo,
+            invoiceUrl: savedInvoice ? savedInvoice.invoiceUrl : null,
+            // invoice: savedInvoice,
         };
     },
 

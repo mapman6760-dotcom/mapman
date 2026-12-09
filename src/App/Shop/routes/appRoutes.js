@@ -107,6 +107,7 @@ appRouter.get("/fetchShopBanners", appAuthenticate, appController.App.fetchShopB
 appRouter.post("/payShopBannerFee",appAuthenticate,appController.App.payShopBannerFee)
 appRouter.post("/verifyShopBannerFee", appAuthenticate, appController.App.verifyShopBannerFee)
 appRouter.get("/bannerFeeTransactionHistory", appAuthenticate, appController.App.bannerFeeTransactionHistory)
+appRouter.post("/generateBannerInvoice", appAuthenticate, appController.App.generateBannerInvoice)
 
 
 //Create banners
@@ -118,7 +119,7 @@ appRouter.get("/fetchDayBanners", appAuthenticate, appController.App.fetchDayBan
 
 // appRouter.get("/fetchColors", appAuthenticate, appController.App.fetchColors);
 // appRouter.get("/fetchIllustrations", appAuthenticate, appController.App.fetchIllustration);
-appRouter.get("/fetchBannerCharge", appAuthenticate, appController.App.fetchBannerCharge);
+appRouter.get("/fetchBannerFee", appAuthenticate, appController.App.fetchBannerCharge);
 appRouter.get("/fetchBackgroundImage", appAuthenticate, appController.App.fetchBackgroundImage);
 
 

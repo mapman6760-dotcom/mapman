@@ -1098,3 +1098,28 @@ export const multipleBackgroundResizer = async (req, res, next) => {
     }
   });
 };
+
+export const uploadBufferToR2 = async ({ key, buffer, contentType = "application/pdf", contentDisposition }) => {
+  if (r2Client && process.env.R2_BUCKET_NAME) {
+    try {
+      const uploadParams = {
+        Bucket: process.env.R2_BUCKET_NAME,
+        Key: key,
+        Body: buffer,
+        ContentType: contentType,
+      };
+      if (contentDisposition) {
+        uploadParams.ContentDisposition = contentDisposition;
+      }
+
+      await r2Client.send(new PutObjectCommand(uploadParams));
+
+      const baseUrl = process.env.R2_MEDIA_BASE_URL || process.env.R2_CLOUDFLARE_URL;
+      return baseUrl ? `${baseUrl.replace(/\/$/, "")}/${key}` : null;
+    } catch (err) {
+      console.error(`Cloudflare R2 upload error for ${key}:`, err.message);
+      return null;
+    }
+  }
+  return null;
+};

@@ -106,6 +106,7 @@ export const dbSync = async () => {
         bannerId BIGINT NULL,
         chargeId BIGINT NOT NULL,
         days INT NOT NULL DEFAULT 1,
+        bannerSchedule LONGTEXT NULL,
         bannerCharge VARCHAR(255) NOT NULL,
         gstPercent VARCHAR(50) NULL,
         gst VARCHAR(255) NOT NULL,
@@ -119,6 +120,8 @@ export const dbSync = async () => {
         paymentStatus ENUM('pending', 'paid', 'failed') NOT NULL DEFAULT 'pending',
         failureReason TEXT NULL,
         paidAt DATETIME NULL,
+        invoiceNo VARCHAR(255) NULL,
+        invoiceUrl VARCHAR(500) NULL,
         createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -143,5 +146,60 @@ export const dbSync = async () => {
     await connection.query("ALTER TABLE bannerPaymentLogs ADD COLUMN orderId VARCHAR(255) NULL;");
   } catch (err) {
     // Column already exists
+  }
+  const invoiceCols = [
+    "ALTER TABLE bannerPaymentLogs ADD COLUMN bannerSchedule LONGTEXT NULL;",
+    "ALTER TABLE bannerPaymentLogs ADD COLUMN invoiceNo VARCHAR(255) NULL;",
+    "ALTER TABLE bannerPaymentLogs ADD COLUMN invoiceUrl VARCHAR(500) NULL;",
+  ];
+  for (const query of invoiceCols) {
+    try {
+      await connection.query(query);
+    } catch (err) {
+      // Column already exists
+    }
+  }
+
+  // Ensure bannerInvoices table exists
+  try {
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS bannerInvoices (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        profileId BIGINT NOT NULL,
+        shopId BIGINT NULL,
+        paymentLogId BIGINT UNSIGNED NOT NULL,
+        orderId VARCHAR(255) NULL,
+        razorpayOrderId VARCHAR(255) NULL,
+        razorpayPaymentId VARCHAR(255) NULL,
+        invoiceNo VARCHAR(255) NOT NULL,
+        invoiceDate VARCHAR(255) NULL,
+        financialYear VARCHAR(255) NULL,
+        customerName VARCHAR(255) NULL,
+        businessName VARCHAR(255) NULL,
+        customerAddress TEXT NULL,
+        customerMobile VARCHAR(255) NULL,
+        customerEmail VARCHAR(255) NULL,
+        days INT NOT NULL DEFAULT 1,
+        startDate VARCHAR(255) NULL,
+        endDate VARCHAR(255) NULL,
+        taxableAmount FLOAT NOT NULL DEFAULT 0,
+        gstPercent FLOAT NOT NULL DEFAULT 0,
+        cgst FLOAT NOT NULL DEFAULT 0,
+        sgst FLOAT NOT NULL DEFAULT 0,
+        totalGst FLOAT NOT NULL DEFAULT 0,
+        grandTotal FLOAT NOT NULL DEFAULT 0,
+        amountInWords TEXT NULL,
+        paymentMethod VARCHAR(255) NULL,
+        invoiceUrl VARCHAR(500) NULL,
+        status ENUM('generated', 'failed') NOT NULL DEFAULT 'generated',
+        createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        INDEX idx_banner_invoice_profile (profileId),
+        INDEX idx_banner_invoice_payment (paymentLogId)
+      );
+    `);
+  } catch (err) {
+    // Table already exists or table is not ready
   }
 };

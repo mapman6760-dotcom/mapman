@@ -1707,6 +1707,19 @@ appDbController.Banners = {
     }
   },
 
+  fetchBannerCharge: async () => {
+    try {
+      return await appDbController.Models.bannerCharge.findOne({
+        where: {
+          status:"active"
+        },
+        raw:true
+      })
+    } catch (error) {
+      return null
+    }
+  },
+
   getBannerById: async (token, bannerId) => {
     try {
       return await appDbController.Models.shopBanners.findOne({
@@ -1729,6 +1742,9 @@ appDbController.Banners = {
         shopId: data.shopId || null,
         chargeId: data.chargeId,
         days: data.days || 1,
+        bannerSchedule: data.bannerSchedule
+          ? (typeof data.bannerSchedule === "string" ? data.bannerSchedule : JSON.stringify(data.bannerSchedule))
+          : null,
         bannerCharge: String(data.bannerCharge),
         gstPercent: data.gstPercent !== undefined && data.gstPercent !== null ? String(data.gstPercent) : null,
         gst: String(data.gst),
@@ -1742,6 +1758,8 @@ appDbController.Banners = {
         paymentStatus: data.paymentStatus || "pending",
         failureReason: data.failureReason || null,
         paidAt: data.paidAt || null,
+        invoiceNo: data.invoiceNo || null,
+        invoiceUrl: data.invoiceUrl || null,
       });
     } catch (error) {
       console.log(error);
@@ -1788,6 +1806,89 @@ appDbController.Banners = {
       return await appDbController.Models.bannerPaymentLogs.findAll({
         where,
         order: [["createdAt", "DESC"]],
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  getShopForInvoice: async (profileId, shopId) => {
+    try {
+      const where = shopId ? { id: shopId } : { profileId };
+      return await appDbController.Models.shop.findOne({
+        where,
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  findBannerPaymentForInvoice: async (profileId, data) => {
+    try {
+      const where = { profileId };
+      const logId = data.paymentLogId || data.bannerPaymentLogId || data.bannerPaymentLog;
+      if (logId) {
+        where.id = logId;
+      } else if (data.razorpayOrderId || data.razorpay_order_id || data.razorpayId) {
+        where.razorpayOrderId = (data.razorpayOrderId || data.razorpay_order_id || data.razorpayId).toString().trim();
+      } else if (data.orderId) {
+        where.orderId = data.orderId.toString().trim();
+      } else {
+        return null;
+      }
+      return await appDbController.Models.bannerPaymentLogs.findOne({
+        where,
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  findBannerInvoiceByPaymentLogId: async (paymentLogId) => {
+    try {
+      return await appDbController.Models.bannerInvoices.findOne({
+        where: { paymentLogId },
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  getNextBannerInvoiceSequence: async () => {
+    try {
+      const count = await appDbController.Models.bannerInvoices.count();
+      return count + 1;
+    } catch (error) {
+      console.log(error);
+      return 1;
+    }
+  },
+
+  createBannerInvoice: async (data) => {
+    try {
+      const created = await appDbController.Models.bannerInvoices.create(data);
+      return created ? created.get({ plain: true }) : null;
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  updateBannerInvoice: async (id, updateData) => {
+    try {
+      await appDbController.Models.bannerInvoices.update(updateData, {
+        where: { id },
+      });
+      return await appDbController.Models.bannerInvoices.findOne({
+        where: { id },
         raw: true,
       });
     } catch (error) {
