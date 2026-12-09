@@ -12,6 +12,4 @@ shopRouter.use('/auth', authRouter);
 shopRouter.use('/', appRouter);
 
 
-
-
 export { shopRouter }

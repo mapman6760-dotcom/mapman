@@ -10,7 +10,9 @@ import moment from "moment";
 import capitalize from "lodash/capitalize.js";
 import { FirebaseService } from "../../../Core/utils/notifier.js";
 import { category } from "../../../Core/database/models/shopModel.js";
-import { executeRazorpayPayout, createRazorpayOrder, verifyRazorpayPayment } from "../../../Core/utils/razorpay.js";
+import { executeRazorpayPayout } from "../../../Core/utils/razorpay.js";
+import Razorpay from "razorpay";
+import crypto from "crypto";
 const excelToJson = require('convert-excel-to-json');
 import { adminDbController } from "../../../Core/database/Controller/adminDbController.js";
 import { messagingFunction } from "../../../Core/utils/message.js";
@@ -82,6 +84,76 @@ const handleVideoNotification = async (token, body, video, videoUploadId) => {
     } catch (err) {
         console.error("Error handling video register notification:", err);
     }
+};
+
+const parseScheduleLength = (schedule) => {
+    if (!schedule) return null;
+    try {
+        let parsed = schedule;
+        if (typeof parsed === "string") {
+            const trimmed = parsed.trim();
+            if (!trimmed) return null;
+            parsed = trimmed.startsWith("[") ? JSON.parse(trimmed) : trimmed.split(",");
+        }
+        if (typeof parsed === "string") parsed = JSON.parse(parsed);
+        if (!Array.isArray(parsed)) return null;
+        const uniqueDates = new Set(parsed.map((d) => String(d).trim()).filter(Boolean));
+        return uniqueDates.size > 0 ? uniqueDates.size : null;
+    } catch {
+        return null;
+    }
+};
+
+const calculateBannerFee = async (token, body, fetchCharge) => {
+    const perDayCharge = parseFloat(String(fetchCharge.bannerCharge || "0").trim());
+    if (!perDayCharge || perDayCharge <= 0) {
+        throw Error.NotValid("BannerCharge", "Invalid per-day banner charge");
+    }
+
+    const gstPercent = parseFloat(String(fetchCharge.gst || "0").replace("%", "").trim()) || 0;
+    let shopId = body.shopId || null;
+
+    // Prioritize calculating days from bannerSchedule (request body or stored banner)
+    let days = parseScheduleLength(body.bannerSchedule);
+
+    if (days === null ) {
+        const banner = await appDbController.Banners.getBannerById(token);
+        if (banner) {
+            shopId = shopId
+            days = parseScheduleLength(banner.bannerSchedule);
+        }
+    }
+
+    if (days === null) {
+        const rawDays = body.days ?? body.totalDays ?? body.noOfDays ?? body.bannerDays;
+        days = rawDays !== undefined && rawDays !== null && rawDays !== "" ? Number(rawDays) : 1;
+    }
+
+    if (!Number.isFinite(days) || days <= 0) {
+        throw Error.NotValid("Days", "Number of banner days must be greater than 0");
+    }
+
+    const baseAmount = Number((perDayCharge * days).toFixed(2));
+    const gstAmount = Number(((baseAmount * gstPercent) / 100).toFixed(2));
+    const totalAmount = Number((baseAmount + gstAmount).toFixed(2));
+
+    return {
+        shopId,
+        days,
+        baseAmount,
+        gstPercent,
+        gstAmount,
+        totalAmount,
+        summary: {
+            chargeId: fetchCharge.id,
+            days,
+            perDayCharge,
+            bannerCharge: String(baseAmount),
+            gstPercent,
+            gst: String(gstAmount),
+            total: String(totalAmount),
+        },
+    };
 };
 
 
@@ -286,7 +358,6 @@ appMiddleware.App = {
                     return Error.SomethingWentWrong("Shop not found")
                 }
             } else if (body.type == "add") {
-                console.log("add")
                 // else {
                 const getShops = await appDbController.Shop.getTokenShops(token)
                 //GEt all the token shops
@@ -345,7 +416,7 @@ appMiddleware.App = {
                             //     // }
                             //     return "Shop registered successfully"
                             // }
-                            handleShopNotification(token, body, images, registerShop.id);
+                            // handleShopNotification(token, body, images, registerShop.id);
                             return "Shop registered successfully";
                         } else {
                             console.log("register")
@@ -409,7 +480,7 @@ appMiddleware.App = {
                     //     // }
                     //     return "Shop registered successfully"
                     // }
-                    handleShopNotification(token, body, images, registerShop.id);
+                    // handleShopNotification(token, body, images, registerShop.id);
                     return "Shop registered successfully";
                 } else {
                     throw Error.InternalError("Failed to register the shop")
@@ -634,7 +705,7 @@ let data = {
                     //     // }
                     //     return "Video uploaded"
                     // }
-                    handleVideoNotification(token, body, video, videoUpload.id);
+                    // handleVideoNotification(token, body, video, videoUpload.id);
                     return "Video uploaded";
                 }
                 else {
@@ -1756,233 +1827,139 @@ let data = {
       
     payShopBannerFee: async ({ token, body }) => {
         const fetchUser = await appDbController.Profile.getProfile(token);
-        if (fetchUser != null && fetchUser != undefined && Object.keys(fetchUser).length != 0) {   
-            const fetchCharge = await appDbController.Banners.fetchCharge(body)
-            if (fetchCharge != null && fetchCharge != undefined && Object.keys(fetchCharge).length != 0) { 
-                const totalAmount = Number(fetchCharge.total) || (Number(fetchCharge.bannerCharge || 0) + Number(fetchCharge.gst || 0));
-                if (!totalAmount || totalAmount <= 0) {
-                    throw Error.NotValid("BannerCharge", "Invalid banner charge amount");
-                }
-
-                const razorpayOrderId = body.razorpayOrderId || body.razorpay_order_id || null;
-                const razorpayPaymentId = body.razorpayPaymentId || body.razorpay_payment_id || null;
-                const razorpaySignature = body.razorpaySignature || body.razorpay_signature || null;
-                const shopId = body.shopId || null;
-                const bannerId = body.bannerId || null;
-
-                // Handle client-reported failed/cancelled payment for an existing order
-                if (!razorpayPaymentId && (body.paymentStatus === "failed" || body.failureReason)) {
-                    const reason = body.failureReason || body.errorDescription || "Payment failed or cancelled by user";
-                    if (razorpayOrderId) {
-                        const existingOrderLog = await appDbController.Banners.findBannerPaymentByOrderId(token, razorpayOrderId);
-                        if (existingOrderLog && existingOrderLog.paymentStatus !== "paid") {
-                            const failedLog = await appDbController.Banners.updateBannerPaymentLog(existingOrderLog.id, {
-                                paymentStatus: "failed",
-                                failureReason: reason
-                            });
-                            return {
-                                paymentStep: "payment_failed",
-                                orderId: razorpayOrderId,
-                                chargeId: fetchCharge.id,
-                                paymentStatus: "failed",
-                                failureReason: reason,
-                                history: failedLog
-                            };
-                        }
-                    }
-                    const failedLog = await appDbController.Banners.createBannerPaymentLog({
-                        profileId: token,
-                        shopId,
-                        bannerId,
-                        chargeId: fetchCharge.id,
-                        bannerCharge: fetchCharge.bannerCharge,
-                        gst: fetchCharge.gst,
-                        total: fetchCharge.total,
-                        razorpayOrderId,
-                        paymentMethod: "razorpay",
-                        paymentStatus: "failed",
-                        failureReason: reason
-                    });
-                    return {
-                        paymentStep: "payment_failed",
-                        orderId: razorpayOrderId,
-                        chargeId: fetchCharge.id,
-                        paymentStatus: "failed",
-                        failureReason: reason,
-                        history: failedLog
-                    };
-                }
-
-                // Step 2: Verify and complete payment when razorpayPaymentId is provided
-                if (razorpayPaymentId) {
-                    let existingLog = null;
-                    if (razorpayOrderId) {
-                        existingLog = await appDbController.Banners.findBannerPaymentByOrderId(token, razorpayOrderId);
-                        if (existingLog && existingLog.paymentStatus === "paid") {
-                            return {
-                                paymentStep: "payment_verified",
-                                message: "Banner fee already paid via Razorpay",
-                                orderId: existingLog.razorpayOrderId,
-                                paymentId: existingLog.razorpayPaymentId,
-                                chargeId: fetchCharge.id,
-                                bannerCharge: fetchCharge.bannerCharge,
-                                gst: fetchCharge.gst,
-                                total: fetchCharge.total,
-                                paymentStatus: "paid",
-                                history: existingLog
-                            };
-                        }
-                    }
-
-                    try {
-                        const verification = await verifyRazorpayPayment({
-                            orderId: razorpayOrderId,
-                            paymentId: razorpayPaymentId,
-                            signature: razorpaySignature,
-                            expectedAmount: totalAmount
-                        });
-
-                        const verifiedOrderId = verification.orderId || razorpayOrderId;
-                        const paidAt = new Date();
-                        let savedHistory = null;
-
-                        if (existingLog) {
-                            savedHistory = await appDbController.Banners.updateBannerPaymentLog(existingLog.id, {
-                                shopId: shopId ?? existingLog.shopId,
-                                bannerId: bannerId ?? existingLog.bannerId,
-                                paymentMethod: verification.paymentMethod || "razorpay",
-                                razorpayOrderId: verifiedOrderId,
-                                razorpayPaymentId: verification.paymentId,
-                                razorpaySignature: razorpaySignature || null,
-                                paymentStatus: "paid",
-                                failureReason: null,
-                                paidAt
-                            });
-                        } else {
-                            savedHistory = await appDbController.Banners.createBannerPaymentLog({
-                                profileId: token,
-                                shopId,
-                                bannerId,
-                                chargeId: fetchCharge.id,
-                                bannerCharge: fetchCharge.bannerCharge,
-                                gst: fetchCharge.gst,
-                                total: fetchCharge.total,
-                                paymentMethod: verification.paymentMethod || "razorpay",
-                                razorpayOrderId: verifiedOrderId,
-                                razorpayPaymentId: verification.paymentId,
-                                razorpaySignature: razorpaySignature || null,
-                                paymentStatus: "paid",
-                                paidAt
-                            });
-                        }
-
-                        return {
-                            paymentStep: "payment_verified",
-                            message: verification.isMock
-                                ? "Banner fee paid in Razorpay test mode"
-                                : "Banner fee paid successfully via Razorpay",
-                            orderId: verifiedOrderId,
-                            paymentId: verification.paymentId,
-                            chargeId: fetchCharge.id,
-                            bannerCharge: fetchCharge.bannerCharge,
-                            gst: fetchCharge.gst,
-                            total: fetchCharge.total,
-                            paymentStatus: "paid",
-                            history: savedHistory
-                        };
-                    } catch (verifyErr) {
-                        if (existingLog && existingLog.paymentStatus !== "paid") {
-                            await appDbController.Banners.updateBannerPaymentLog(existingLog.id, {
-                                razorpayPaymentId,
-                                razorpaySignature: razorpaySignature || null,
-                                paymentStatus: "failed",
-                                failureReason: verifyErr.message
-                            });
-                        } else {
-                            await appDbController.Banners.createBannerPaymentLog({
-                                profileId: token,
-                                shopId,
-                                bannerId,
-                                chargeId: fetchCharge.id,
-                                bannerCharge: fetchCharge.bannerCharge,
-                                gst: fetchCharge.gst,
-                                total: fetchCharge.total,
-                                paymentMethod: "razorpay",
-                                razorpayOrderId,
-                                razorpayPaymentId,
-                                razorpaySignature: razorpaySignature || null,
-                                paymentStatus: "failed",
-                                failureReason: verifyErr.message
-                            });
-                        }
-                        throw Error.SomethingWentWrong(verifyErr.message);
-                    }
-                }
-
-                // Step 1: Create Razorpay Order and record pending history log
+        if (fetchUser != null && fetchUser != undefined && Object.keys(fetchUser).length != 0) {
+            const fetchCharge = await appDbController.Banners.fetchCharge(body);
+            if (fetchCharge != null && fetchCharge != undefined && Object.keys(fetchCharge).length != 0) {
                 try {
-                    const order = await createRazorpayOrder({
-                        amount: totalAmount,
-                        currency: "INR",
-                        receipt: `banner_${token}_${fetchCharge.id}_${Date.now()}`,
-                        notes: {
-                            profileId: String(token),
-                            chargeId: String(fetchCharge.id),
-                            shopId: shopId ? String(shopId) : "",
-                            bannerId: bannerId ? String(bannerId) : ""
-                        }
-                    });
+                    const fee = await calculateBannerFee(token, body, fetchCharge);
 
-                    const historyLog = await appDbController.Banners.createBannerPaymentLog({
-                        profileId: token,
-                        shopId,
-                        bannerId,
-                        chargeId: fetchCharge.id,
-                        bannerCharge: fetchCharge.bannerCharge,
-                        gst: fetchCharge.gst,
-                        total: fetchCharge.total,
-                        currency: order.currency || "INR",
-                        paymentMethod: "razorpay",
-                        razorpayOrderId: order.orderId,
-                        paymentStatus: "pending"
-                    });
+                    body.orderId = "MAP" + Date.now();
+                    body.profileId = token;
+                    body.shopId = fee.shopId;
+                    body.chargeId = fetchCharge.id;
+                    body.days = fee.days;
+                    body.bannerCharge = fee.baseAmount;
+                    body.gstPercent = fee.gstPercent;
+                    body.gst = fee.gstAmount;
+                    body.amount = Math.ceil(fee.totalAmount);
+                    body.total = body.amount;
+                    console.log("body is ",body)
 
-                    return {
-                        paymentStep: "order_created",
-                        orderId: order.orderId,
-                        amount: order.amountInRupees,
-                        amountInPaise: order.amount,
-                        currency: order.currency,
-                        keyId: order.keyId,
-                        chargeId: fetchCharge.id,
-                        bannerCharge: fetchCharge.bannerCharge,
-                        gst: fetchCharge.gst,
-                        total: fetchCharge.total,
-                        paymentStatus: "pending",
-                        historyId: historyLog ? historyLog.id : null,
-                        isMock: order.isMock
-                    };
-                } catch (orderErr) {
-                    await appDbController.Banners.createBannerPaymentLog({
-                        profileId: token,
-                        shopId,
-                        bannerId,
-                        chargeId: fetchCharge.id,
-                        bannerCharge: fetchCharge.bannerCharge,
-                        gst: fetchCharge.gst,
-                        total: fetchCharge.total,
-                        paymentMethod: "razorpay",
-                        paymentStatus: "failed",
-                        failureReason: orderErr.message
+                    var instance = new Razorpay({
+                        key_id: process.env.RAZORPAY_KEY_ID,
+                        key_secret: process.env.RAZORPAY_KEY_SECRET,
                     });
-                    throw Error.SomethingWentWrong(orderErr.message);
+                    var options = { amount: body.amount * 100, currency: "INR" };
+
+                    const createOrderID = await instance.orders.create(options);
+                    body.razorpayId = createOrderID.id;
+                    body.razorpayOrderId = createOrderID.id;
+
+                    const orderCreated = await appDbController.Banners.createBannerPaymentLog(body);
+                    if (orderCreated != null && orderCreated != undefined) {
+                        return {
+                            orderId: body.orderId,
+                            price: body.amount,
+                            razorpayId: createOrderID.id,
+                        };
+                    } else {
+                        throw Error.SomethingWentWrong("Unable to Checkout");
+                    }
+                } catch (error) {
+                    console.error("payShopBannerFee Error:", error);
+                    throw Error.SomethingWentWrong("Unable to Checkout");
                 }
-            }
-            else {
-             return "Banner charge not found"   
+            } else {
+                return "Banner charge not found";
             }
         } else {
             return "Profile not found";
+        }
+    },
+
+    verifyShopBannerFee: async ({ token, body }) => {
+        const fetchUser = await appDbController.Profile.getProfile(token);
+        if (!fetchUser || Object.keys(fetchUser).length === 0) {
+            return "Profile not found";
+        }
+
+        const razorpayOrderId = (body.razorpayOrderId || body.razorpay_order_id || body.razorpayId || "").toString().trim();
+        const razorpayPaymentId = (body.razorpayPaymentId || body.razorpay_payment_id || "").toString().trim();
+        const razorpaySignature = (body.razorpaySignature || body.razorpay_signature || "").toString().trim();
+
+        if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+            throw Error.NotValid("Payment", "razorpayOrderId, razorpayPaymentId, and razorpaySignature are required");
+        }
+
+        const existingLog = await appDbController.Banners.findBannerPaymentByOrderId(token, razorpayOrderId);
+        if (!existingLog) {
+            return "Order not found";
+        }
+
+        if (existingLog.paymentStatus === "paid") {
+            return {
+                message: "Banner fee already verified",
+                orderId: existingLog.orderId,
+                razorpayOrderId: existingLog.razorpayOrderId,
+                razorpayPaymentId: existingLog.razorpayPaymentId,
+                paymentStatus: "paid",
+                history: existingLog,
+            };
+        }
+
+        const generatedSignature = crypto
+            .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+            .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+            .digest("hex");
+
+        const expectedBuf = Buffer.from(generatedSignature, "utf8");
+        const receivedBuf = Buffer.from(String(razorpaySignature).trim(), "utf8");
+        const isSignatureValid =
+            expectedBuf.length === receivedBuf.length &&
+            crypto.timingSafeEqual(expectedBuf, receivedBuf);
+
+        if (!isSignatureValid) {
+            await appDbController.Banners.updateBannerPaymentLog(existingLog.id, {
+                razorpayPaymentId,
+                razorpaySignature,
+                paymentStatus: "failed",
+                failureReason: "Invalid Razorpay signature",
+            });
+            throw Error.SomethingWentWrong("Invalid Razorpay signature");
+        }
+
+        const updatedLog = await appDbController.Banners.updateBannerPaymentLog(existingLog.id, {
+            razorpayPaymentId,
+            razorpaySignature,
+            paymentStatus: "paid",
+            failureReason: null,
+            paidAt: new Date(),
+        });
+
+        return {
+            message: "Payment verified successfully",
+            orderId: updatedLog.orderId,
+            razorpayOrderId: updatedLog.razorpayOrderId,
+            razorpayPaymentId: updatedLog.razorpayPaymentId,
+            paymentStatus: "paid",
+            history: updatedLog,
+        };
+    },
+
+    bannerFeeTransactionHistory: async ({ token, query }) => {
+        const fetchUser = await appDbController.Profile.getProfile(token);
+        if (!fetchUser || Object.keys(fetchUser).length === 0) {
+            return "Profile not found";
+        }
+
+        const history = await appDbController.Banners.getBannerFeeTransactionHistory(token, query?.shopId);
+        if (history != null && history != undefined && history.length > 0) {
+            for (let index = 0; index < history.length; index++) {
+                history[index].createdAt = moment(history[index].createdAt).fromNow();
+            }
+            return history;
+        } else {
+            return [];
         }
     },
 
@@ -2817,8 +2794,6 @@ let data = {
             couponDiscountAmount = Math.min(couponDiscountAmount, amount);
             const totalPay = Math.max(0, amount - couponDiscountAmount);
             const cashbackEarn = Math.round(totalPay * 0.05);
-
-
             return {
                 amount: amount,
                 couponDiscountPercentage: couponDiscountPercentage,
@@ -2896,15 +2871,48 @@ let data = {
         const fetchUser = await appDbController.Profile.getProfile(token);
         if (fetchUser != null && fetchUser != undefined && Object.keys(fetchUser).length != 0) {
             const history = await appDbController.Coupons.fetchSingleOfferCouponHistory(body);
-            if (history != null && history != undefined) {
-                const update = await appDbController.Coupons.offerCouponPaymentStatus( body)
+            if (history != null && history != undefined && history.profileId) {
+                const update = await appDbController.Coupons.offerCouponPaymentStatus(body);
                 if (update != null && update != undefined) {
-                    return update
+                    try {
+                        const targetUser = await appDbController.Profile.getProfile(history.profileId);
+                        let uniqueTokens = [];
+                        if (targetUser && targetUser.fcmToken) {
+                            try {
+                                const parsedTokens = JSON.parse(targetUser.fcmToken || "[]");
+                                uniqueTokens = Array.isArray(parsedTokens)
+                                    ? [...new Set(parsedTokens)]
+                                    : [targetUser.fcmToken];
+                            } catch (e) {
+                                uniqueTokens = [targetUser.fcmToken];
+                            }
+                        }
+
+                        const paymentStatus = body.paymentStatus || history.paymentStatus || "updated";
+                        const notify = {
+                            userId: history.profileId,
+                            token: uniqueTokens,
+                            msgTitle: `Payment ${capitalize(paymentStatus)}`,
+                            msgImage: null,
+                            msgDesc: `Your payment of ₹${history.totalPay} for ${history.shopName || "offer coupon"} (${history.offerCouponCode}) is ${paymentStatus}.`,
+                            msgType: "offerCouponPayment",
+                            msgStatus: "accepted",
+                            msgLink: String(history.id),
+                        };
+
+                        await appDbController.Notifications.addPushMessage(notify);
+                        if (uniqueTokens.length > 0) {
+                            await FirebaseService.sendNotifications(notify);
+                        }
+                    } catch (notifyErr) {
+                        console.error("Error sending offerCouponPaymentStatus notification:", notifyErr);
+                    }
+                    return update;
                 } else {
-                    throw Error.SomethingWentWrong("Failed to update the payment status")
+                    throw Error.SomethingWentWrong("Failed to update the payment status");
                 }
             } else {
-                return "Payment history not found"
+                return "Payment history not found";
             }
         } else {
             return "Profile not found";

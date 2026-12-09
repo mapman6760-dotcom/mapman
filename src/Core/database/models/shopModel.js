@@ -1058,24 +1058,29 @@ bannerPaymentLogs.init(
       type: DataTypes.BIGINT,
       allowNull: true,
     },
-    bannerId: {
-      type: DataTypes.BIGINT,
-      allowNull: true,
-    },
     chargeId: {
       type: DataTypes.BIGINT,
       allowNull: false,
     },
+    days: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
     bannerCharge: {
-      type: DataTypes.STRING,
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
+    gstPercent: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
     gst: {
-      type: DataTypes.STRING,
+      type: DataTypes.FLOAT,
       allowNull: false,
     },
     total: {
-      type: DataTypes.STRING,
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
     currency: {
@@ -1087,6 +1092,10 @@ bannerPaymentLogs.init(
       type: DataTypes.STRING,
       allowNull: false,
       defaultValue: "razorpay",
+    },
+    orderId: {
+      type: DataTypes.STRING,
+      allowNull: true,
     },
     razorpayOrderId: {
       type: DataTypes.STRING,

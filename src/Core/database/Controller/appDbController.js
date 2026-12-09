@@ -1707,20 +1707,37 @@ appDbController.Banners = {
     }
   },
 
+  getBannerById: async (token, bannerId) => {
+    try {
+      return await appDbController.Models.shopBanners.findOne({
+        where: {
+          id: bannerId,
+          profileId: token,
+          status: "active",
+        },
+        raw: true,
+      });
+    } catch (error) {
+      return null;
+    }
+  },
+
   createBannerPaymentLog: async (data) => {
     try {
       return await appDbController.Models.bannerPaymentLogs.create({
         profileId: data.profileId,
         shopId: data.shopId || null,
-        bannerId: data.bannerId || null,
         chargeId: data.chargeId,
+        days: data.days || 1,
         bannerCharge: String(data.bannerCharge),
+        gstPercent: data.gstPercent !== undefined && data.gstPercent !== null ? String(data.gstPercent) : null,
         gst: String(data.gst),
         total: String(data.total),
         currency: data.currency || "INR",
         paymentMethod: data.paymentMethod || "razorpay",
-        razorpayOrderId: data.razorpayOrderId || null,
-        razorpayPaymentId: data.razorpayPaymentId || null,
+        orderId: data.orderId || null,
+        razorpayOrderId: data.razorpayOrderId || data.razorpayId || null,
+        razorpayPaymentId: data.razorpayId||data.razorpayPaymentId || null,
         razorpaySignature: data.razorpaySignature || null,
         paymentStatus: data.paymentStatus || "pending",
         failureReason: data.failureReason || null,
@@ -1754,6 +1771,23 @@ appDbController.Banners = {
       });
       return await appDbController.Models.bannerPaymentLogs.findOne({
         where: { id },
+        raw: true,
+      });
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
+  },
+
+  getBannerFeeTransactionHistory: async (profileId, shopId) => {
+    try {
+      const where = { profileId };
+      if (shopId) {
+        where.shopId = shopId;
+      }
+      return await appDbController.Models.bannerPaymentLogs.findAll({
+        where,
+        order: [["createdAt", "DESC"]],
         raw: true,
       });
     } catch (error) {
@@ -1994,7 +2028,7 @@ appDbController.Notifications = {
       }));
       // return await appDbController.Models.pushMessaging.bulkCreate(payload);
       const records = await appDbController.Models.pushMessaging.bulkCreate(payload);
-
+console.log("record ",records)
       // Boolean flag
       const checkExists = records.length > 0;
     

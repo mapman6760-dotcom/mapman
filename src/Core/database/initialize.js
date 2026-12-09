@@ -105,11 +105,14 @@ export const dbSync = async () => {
         shopId BIGINT NULL,
         bannerId BIGINT NULL,
         chargeId BIGINT NOT NULL,
+        days INT NOT NULL DEFAULT 1,
         bannerCharge VARCHAR(255) NOT NULL,
+        gstPercent VARCHAR(50) NULL,
         gst VARCHAR(255) NOT NULL,
         total VARCHAR(255) NOT NULL,
         currency VARCHAR(50) NOT NULL DEFAULT 'INR',
         paymentMethod VARCHAR(50) NOT NULL DEFAULT 'razorpay',
+        orderId VARCHAR(255) NULL,
         razorpayOrderId VARCHAR(255) NULL,
         razorpayPaymentId VARCHAR(255) NULL,
         razorpaySignature VARCHAR(255) NULL,
@@ -125,5 +128,20 @@ export const dbSync = async () => {
     `);
   } catch (err) {
     // Table already exists or table is not ready
+  }
+  try {
+    await connection.query("ALTER TABLE bannerPaymentLogs ADD COLUMN days INT NOT NULL DEFAULT 1;");
+  } catch (err) {
+    // Column already exists
+  }
+  try {
+    await connection.query("ALTER TABLE bannerPaymentLogs ADD COLUMN gstPercent VARCHAR(50) NULL;");
+  } catch (err) {
+    // Column already exists
+  }
+  try {
+    await connection.query("ALTER TABLE bannerPaymentLogs ADD COLUMN orderId VARCHAR(255) NULL;");
+  } catch (err) {
+    // Column already exists
   }
 };

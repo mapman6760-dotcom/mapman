@@ -105,6 +105,8 @@ appRouter.post("/manageBannerText",appAuthenticate,appController.App.createBanne
 appRouter.post("/deleteBanner",appAuthenticate,appController.App.deleteBanner)
 appRouter.get("/fetchShopBanners", appAuthenticate, appController.App.fetchShopBanner)
 appRouter.post("/payShopBannerFee",appAuthenticate,appController.App.payShopBannerFee)
+appRouter.post("/verifyShopBannerFee", appAuthenticate, appController.App.verifyShopBannerFee)
+appRouter.get("/bannerFeeTransactionHistory", appAuthenticate, appController.App.bannerFeeTransactionHistory)
 
 
 //Create banners
