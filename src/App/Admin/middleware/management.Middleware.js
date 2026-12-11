@@ -138,9 +138,10 @@ managementMiddleware.Management = {
 
   addBanners: async ({body,images}) => {     
     // console.log("images ",req)
-    // const checkBanner = await adminDbController.Banners.checkBanner(body)
-    // console.log("check ",body)
-    // console.log("image ",images)
+    const checkBanner = await adminDbController.Banners.checkBanner(body)
+    console.log("check ",body)
+    console.log("image ", images)
+    console.log()
     // if (checkBanner != null && checkBanner != undefined && (checkBanner).length != 0) {
     //                       return "This banner already exists"
     //       } else {
@@ -194,7 +195,8 @@ managementMiddleware.Management = {
     // console.log("images ",req)
     const checkBanner = await adminDbController.Banners.checkCategoryBanner(body)
     console.log("check ",body)
-    console.log("image ",images)
+    console.log("image ", images)
+    console.log("chekc banner",checkBanner)
     if (checkBanner != null && checkBanner != undefined && (checkBanner).length != 0) {
                           return "This banner already exists"
           } else {
