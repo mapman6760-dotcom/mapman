@@ -138,20 +138,20 @@ managementMiddleware.Management = {
 
   addBanners: async ({body,images}) => {     
     // console.log("images ",req)
-    const checkBanner = await adminDbController.Banners.checkBanner(body)
-    console.log("check ",body)
-    console.log("image ",images)
-    if (checkBanner != null && checkBanner != undefined && (checkBanner).length != 0) {
-                          return "This banner already exists"
-          } else {
+    // const checkBanner = await adminDbController.Banners.checkBanner(body)
+    // console.log("check ",body)
+    // console.log("image ",images)
+    // if (checkBanner != null && checkBanner != undefined && (checkBanner).length != 0) {
+    //                       return "This banner already exists"
+    //       } else {
     const addBanners = await adminDbController.Banners.addBanners(body,images)
             if (addBanners != null && addBanners != undefined && addBanners.length != 0) {
                   return  "Banner added successfully"
-                }
-                else {
+            }
+            else {
               throw Error.SomethingWentWrong("Failed to add banner")
             }
-                      }          
+                           
         
   },
 
