@@ -1061,14 +1061,15 @@ appDbController.Shop = {
     }
   },
    
-  allVideos: async (token,data,limit,offset) => {
+  // allVideos: async (token,data,limit,offset) => {
+  allVideos: async (token,limit,offset) => {
     try {
         let allVideos= await appDbController.Models.video.findAll({
           where: {
             profileId: {
               [Op.ne]: token
             },
-            category:data.category,
+            // category:data.category,
             status:"active"
           }, raw: true,
           limit: limit,

@@ -863,8 +863,8 @@ const pageSize = Number(process.env.PAGINATION_PAGE_SIZE) || 10;
 const offset = (page - 1) * pageSize;
 const limit=pageSize
 
-                let allVideos=await appDbController.Shop.allVideos(token,query,limit,offset)
-                console.log("allvideos",allVideos)
+                // let allVideos=await appDbController.Shop.allVideos(token,query,limit,offset)
+                let allVideos=await appDbController.Shop.allVideos(token,limit,offset)
                 if (allVideos != null && allVideos != undefined && Object.keys(allVideos).length != 0) {
                     let videoViews = await appDbController.Shop.videoCounts(allVideos)
                     if (videoViews != null && videoViews != undefined) {
