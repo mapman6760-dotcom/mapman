@@ -12,6 +12,47 @@ appDbController.Models = Models;
 appDbController.connection = connection;
 appDbController.defaults = {};
 
+const FEED_CACHE_TTL_MS = 30 * 60 * 1000;
+const FEED_CACHE_MAX_USERS = 5000;
+const userVideoFeedCache = new Map();
+
+const shuffleIds = (arr) => {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+};
+
+/**
+ * Caches a per-user shuffled list of active video IDs on page 1 so subsequent
+ * pages slice from the same random order without duplicates or ORDER BY RAND().
+ */
+const getPagedRandomVideoIds = async (token, page, limit, offset) => {
+  const now = Date.now();
+  let cached = userVideoFeedCache.get(token);
+
+  if (page <= 1 || !cached || cached.expiresAt <= now) {
+    const rows = await appDbController.Models.video.findAll({
+      where: {
+        profileId: { [Op.ne]: token },
+        status: "active",
+      },
+      attributes: ["id"],
+      raw: true,
+    });
+    const ids = shuffleIds(rows.map((r) => r.id));
+    if (userVideoFeedCache.size >= FEED_CACHE_MAX_USERS) {
+      const oldestKey = userVideoFeedCache.keys().next().value;
+      if (oldestKey !== undefined) userVideoFeedCache.delete(oldestKey);
+    }
+    cached = { ids, expiresAt: now + FEED_CACHE_TTL_MS };
+    userVideoFeedCache.set(token, cached);
+  }
+
+  return cached.ids.slice(offset, offset + limit);
+};
+
 
 appDbController.Auth = {
 
@@ -1062,66 +1103,80 @@ appDbController.Shop = {
   },
    
   // allVideos: async (token,data,limit,offset) => {
-  allVideos: async (token,limit,offset) => {
+  allVideos: async (token, limit, offset, page = 1) => {
     try {
-        let allVideos= await appDbController.Models.video.findAll({
-          where: {
-            profileId: {
-              [Op.ne]: token
-            },
-            // category:data.category,
-            status:"active"
-          }, raw: true,
-          limit: limit,
-          offset:offset
-        })
-       for (let i = 0; i < allVideos.length; i++){
-         let details = await appDbController.Models.shop.findOne({
-           where: {
-             id: allVideos[i].shopId,
-             status:"active"
-           }, raw: true,
-           attributes:["whatsappNumber"]
-         })
-         //  allVideos[i].whatsappNumber=details.whatsappNumber
-         if (details) {
-             allVideos[i].whatsappNumber = details.whatsappNumber;
-          }
-       }
-        for (let i = 0; i < allVideos.length; i++){
-          let watchOrNot = await appDbController.Models.viewedVideos.findOne({
-            where: {
-              userId: token,
-              videoId: allVideos[i].id,
-              status:"active"
-            },raw:true
-          })
-          if (watchOrNot != null) {
-            allVideos[i].watched=true
-          } else {
-            allVideos[i].watched=false
-          }
-        }       
-        for (let i = 0; i < allVideos.length; i++){
-          let savedVideos = await appDbController.Models.saveVideos.findOne({
-            where: {
-              userId: token,
-              videoId: allVideos[i].id,
-              status:"active"
-            },raw:true
-          })
-          if (savedVideos != null) {
-            allVideos[i].savedAlready=true
-          } else {
-            allVideos[i].savedAlready=false
-          }
-       }       
-       console.log("Final all videoslog in db controller ",allVideos)
-        return allVideos
-     } catch (error) {
-       console.log(error)
-          return null
+      const pageIds = await getPagedRandomVideoIds(token, page, limit, offset);
+      if (!pageIds.length) {
+        return [];
       }
+
+      const [videos, viewedRows, savedRows] = await Promise.all([
+        appDbController.Models.video.findAll({
+          where: {
+            id: { [Op.in]: pageIds },
+            status: "active",
+          },
+          raw: true,
+        }),
+        appDbController.Models.viewedVideos.findAll({
+          where: {
+            userId: token,
+            videoId: { [Op.in]: pageIds },
+            status: "active",
+          },
+          attributes: ["videoId"],
+          raw: true,
+        }),
+        appDbController.Models.saveVideos.findAll({
+          where: {
+            userId: token,
+            videoId: { [Op.in]: pageIds },
+            status: "active",
+          },
+          attributes: ["videoId"],
+          raw: true,
+        }),
+      ]);
+
+      if (!videos.length) {
+        return [];
+      }
+
+      const shopIds = [...new Set(videos.map((v) => v.shopId).filter(Boolean))];
+      const shops = shopIds.length
+        ? await appDbController.Models.shop.findAll({
+            where: {
+              id: { [Op.in]: shopIds },
+              status: "active",
+            },
+            attributes: ["id", "whatsappNumber"],
+            raw: true,
+          })
+        : [];
+
+      const shopMap = new Map(shops.map((s) => [s.id, s.whatsappNumber]));
+      const watchedSet = new Set(viewedRows.map((r) => r.videoId));
+      const savedSet = new Set(savedRows.map((r) => r.videoId));
+      const videoById = new Map(videos.map((v) => [v.id, v]));
+
+      const allVideos = [];
+      for (const id of pageIds) {
+        const video = videoById.get(id);
+        if (!video) continue;
+        const whatsappNumber = shopMap.get(video.shopId);
+        if (whatsappNumber !== undefined) {
+          video.whatsappNumber = whatsappNumber;
+        }
+        video.watched = watchedSet.has(id);
+        video.savedAlready = savedSet.has(id);
+        allVideos.push(video);
+      }
+
+      return allVideos;
+    } catch (error) {
+      console.log(error);
+      return null;
+    }
   },
     
   mySavedVideos: async (token,data) => {

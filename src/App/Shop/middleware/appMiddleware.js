@@ -864,7 +864,7 @@ const offset = (page - 1) * pageSize;
 const limit=pageSize
 
                 // let allVideos=await appDbController.Shop.allVideos(token,query,limit,offset)
-                let allVideos=await appDbController.Shop.allVideos(token,limit,offset)
+                let allVideos=await appDbController.Shop.allVideos(token,limit,offset,page)
                 if (allVideos != null && allVideos != undefined && Object.keys(allVideos).length != 0) {
                     let videoViews = await appDbController.Shop.videoCounts(allVideos)
                     if (videoViews != null && videoViews != undefined) {
@@ -2872,10 +2872,11 @@ let data = {
             }
 
             // 4. Check if user has already applied this offer coupon code once
-            const alreadyApplied = await appDbController.Coupons.checkOfferCouponApplied(profileId, couponCode);
-            if (alreadyApplied) {
-                throw Error.AlreadyExists("Coupon", "This offer coupon has already been applied and cannot be used again");
-            }
+            // const alreadyApplied = await appDbController.Coupons.checkOfferCouponApplied(profileId, couponCode);
+            // if (alreadyApplied) {
+            //     throw Error.AlreadyExists("Coupon", "This offer coupon has already been applied and cannot be used again");
+            // }
+            
 
             // 5. Calculate discount from myOffers
             let couponDiscountPercentage = 0;

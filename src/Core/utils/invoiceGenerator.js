@@ -11,22 +11,33 @@ const LOGO_PATHS = [
   path.join(__dirname, "assets", "compressed", "images", "logo.png"),
   path.join(__dirname, "mapmanLogo.png"),
 ];
+const ASTRO_LOGO_PATHS = [
+  path.join(__dirname, "assets", "compressed", "images", "astropoleLogo.jpeg"),
+  path.join(__dirname, "assets", "compressed", "images", "astropoleLogo.jpg"),
+  path.join(__dirname, "assets", "compressed", "images", "astropoleLogo.png"),
+];
+const COMPANY_SEAL_PATHS = [
+  path.join(__dirname, "assets", "compressed", "images", "astropoleSeal.jpeg"),
+  path.join(__dirname, "assets", "compressed", "images", "astropoleSeal.jpg"),
+  path.join(__dirname, "assets", "compressed", "images", "astropoleSeal.png"),
+];
 
-let cachedLogoDataUri = null;
-const getLogoDataUri = () => {
-  if (cachedLogoDataUri) return cachedLogoDataUri;
+const imageDataUriCache = new Map();
+const getCachedImageDataUri = (cacheKey, candidatePaths) => {
+  if (imageDataUriCache.has(cacheKey)) return imageDataUriCache.get(cacheKey);
   try {
-    for (const logoPath of LOGO_PATHS) {
-      if (fs.existsSync(logoPath)) {
-        const ext = path.extname(logoPath).toLowerCase().replace(".", "") || "png";
+    for (const imgPath of candidatePaths) {
+      if (fs.existsSync(imgPath)) {
+        const ext = path.extname(imgPath).toLowerCase().replace(".", "") || "png";
         const mime = ext === "jpg" ? "jpeg" : ext;
-        const b64 = fs.readFileSync(logoPath).toString("base64");
-        cachedLogoDataUri = `data:image/${mime};base64,${b64}`;
-        return cachedLogoDataUri;
+        const b64 = fs.readFileSync(imgPath).toString("base64");
+        const dataUri = `data:image/${mime};base64,${b64}`;
+        imageDataUriCache.set(cacheKey, dataUri);
+        return dataUri;
       }
     }
   } catch (err) {
-    console.warn("Could not load mapmanLogo.png for invoice:", err.message);
+    console.warn(`Could not load ${cacheKey} for invoice:`, err.message);
   }
   return null;
 };
@@ -202,15 +213,15 @@ export const buildInvoiceData = async ({ log, profile, shop, invoiceSeq }) => {
     invoiceDate: moment(paidDate).format("DD MMMM YYYY"),
     orderId: log.orderId || log.razorpayOrderId || `MM-AD-${seq}`,
     financialYear: fy.full,
-    mapmanLogoDataUri: getLogoDataUri(),
+    mapmanLogoDataUri: getCachedImageDataUri("mapmanLogo", LOGO_PATHS),
+    astroLogoDataUri: getCachedImageDataUri("astroLogo", ASTRO_LOGO_PATHS),
+    companySealDataUri: getCachedImageDataUri("companySeal", COMPANY_SEAL_PATHS),
     company: {
       name: process.env.INVOICE_COMPANY_NAME || "ASTROPOLE TECHNOLOGIES PRIVATE LIMITED",
-      address: process.env.INVOICE_COMPANY_ADDRESS || "No. 42, 2nd Floor, Avinashi Road, Peelamedu, Coimbatore - 641004, Tamil Nadu, India",
+      address: process.env.INVOICE_COMPANY_ADDRESS || "2nd Floor, CABI R14, 24/3, SRIVARIRAMAKRISHNA GARDENS, Ganapathy, Coimbatore - 641006, Tamil Nadu",
       cin: process.env.INVOICE_COMPANY_CIN || "U72900TZ2024PTC123456",
-      gstin: process.env.INVOICE_COMPANY_GSTIN || "33AABCA1234Z1Z0",
-      pan: process.env.INVOICE_COMPANY_PAN || "AABCA1234Z",
+      gstin: process.env.INVOICE_COMPANY_GSTIN || "33ABHCA2726N1ZK",
       email: process.env.INVOICE_COMPANY_EMAIL || "support@astropole.in",
-      phone: process.env.INVOICE_COMPANY_PHONE || "+91 422 456 7890",
     },
     customer: {
       name: profile?.userName || shop?.shopName || "Customer",
